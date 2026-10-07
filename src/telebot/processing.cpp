@@ -1760,9 +1760,9 @@ void Processing::run()
 
                          qint64 diffTime = std::abs(ujt->time - std::time(nullptr));
 
-                         // Если пользователь в группе более 72 часов, то не удаляем
+                         // Если пользователь в группе более 120 часов, то не удаляем
                          // идентичное сообщение
-                         if (diffTime > 72*60*60 /*72 часа*/)
+                         if (diffTime > 120*60*60)
                              continue;
 
                         if (!ft->messageDel)
