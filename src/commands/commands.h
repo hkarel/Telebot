@@ -22,47 +22,47 @@ namespace command {
 /**
   Команда авторизации для slave-бота
 */
-extern const QUuidEx SlaveAuth;
+DECLARE_PPROTO_COMMAND(SlaveAuth)
 
 /**
   Cинхронизация конфигурации для slave-бота
 */
-extern const QUuidEx ConfSync;
+DECLARE_PPROTO_COMMAND(ConfSync)
 
 /**
   Cинхронизация списка групп для триггеров timelimit
 */
-extern const QUuidEx TimelimitSync;
+DECLARE_PPROTO_COMMAND(TimelimitSync)
 
 /**
   Cинхронизация списка пользовательских триггеров
 */
-extern const QUuidEx UserTriggerSync;
+DECLARE_PPROTO_COMMAND(UserTriggerSync)
 
 /**
   Синхронизация списка отложенного удаления сообщений
 */
-extern const QUuidEx DeleteDelaySync;
+DECLARE_PPROTO_COMMAND(DeleteDelaySync)
 
 /**
   Синхронизация списка с датой вступления пользователей в группу
 */
-extern const QUuidEx UserJoinTimeSync;
+DECLARE_PPROTO_COMMAND(UserJoinTimeSync)
 
 /**
   Синхронизация списка белых пользователей
 */
-extern const QUuidEx WhiteUserSync;
+DECLARE_PPROTO_COMMAND(WhiteUserSync)
 
 /**
   Синхронизация списка спам-пользователей
 */
-extern const QUuidEx SpamUserSync;
+DECLARE_PPROTO_COMMAND(SpamUserSync)
 
 /**
   Использование бота дублера для ускорения очистки группы после raid-атаки
 */
-extern const QUuidEx AntiRaidUsersBan;
+DECLARE_PPROTO_COMMAND(AntiRaidUsersBan)
 
 } // namespace command
 

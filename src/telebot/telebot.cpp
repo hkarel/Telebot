@@ -59,7 +59,7 @@ void stopProgram()
     STOP_THREAD(udp::socket(), "TransportUDP"  , 15)
     #undef STOP_THREAD
 */
-    log_info << log_format("'%?' service is stopped", APPLICATION_NAME);
+    log_info << log_format("%? service is stopped", APPLICATION_NAME);
     alog::stop();
 }
 
@@ -69,7 +69,7 @@ void helpInfo()
     alog::logger().addSaverStdOut(alog::Level::Info, true);
 
     log_info << log_format(
-        "'%?' service (version: %?; gitrev: %?)"
+        "%? service (version: %?; gitrev: %?)"
         ". Use and distribute under the terms GNU General Public License Version 3",
         APPLICATION_NAME, productVersion().toString(), GIT_REVISION);
     log_info << "Usage: telebot";
@@ -162,7 +162,7 @@ int main(int argc, char *argv[])
         }
 
         log_info << log_format(
-            "'%?' service is running (version: %?; gitrev: %?)"
+            "%? service is running (version: %?; gitrev: %?)"
             ". Use and distribute under the terms GNU General Public License Version 3",
             APPLICATION_NAME, productVersion().toString(), GIT_REVISION);
         alog::logger().flush();
