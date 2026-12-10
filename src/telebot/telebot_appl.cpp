@@ -601,15 +601,15 @@ void Application::timerEvent(QTimerEvent* event)
         qint64 currentTime = QDateTime::currentDateTimeUtc().toMSecsSinceEpoch();
         for (int i = 0; i < _deleteDelays.count(); ++i)
         {
-            const data::DeleteDelay& dd = _deleteDelays[i];
-            if (currentTime > dd.deleteTime)
+            data::DeleteDelay* dd = _deleteDelays.item(i);
+            if (currentTime > dd->deleteTime)
             {
                 auto params = tbot::tgfunction("deleteMessage");
-                params->api["chat_id"] = dd.chatId;
-                params->api["message_id"] = dd.messageId;
+                params->api["chat_id"] = dd->chatId;
+                params->api["message_id"] = dd->messageId;
                 sendTgCommand(params);
 
-                _deleteDelays.removeAt(i--);
+                _deleteDelays.remove(i--);
                 deleteDelayActive = true;
             }
         }
@@ -2527,15 +2527,16 @@ void Application::httpResultHandler(const ReplyData& rd)
                 }
                 else
                 {
-                    data::DeleteDelay dd;
-                    dd.chatId = chatId;
-                    dd.messageId = messageId;
+                    data::DeleteDelay* dd = _deleteDelays.add();
+                    dd->chatId = chatId;
+                    dd->messageId = messageId;
+
+                    _deleteDelays.sort();
 
                     QDateTime deleteTime = QDateTime::currentDateTimeUtc();
                     deleteTime = deleteTime.addSecs(rd.params->messageDel);
-                    dd.deleteTime = deleteTime.toMSecsSinceEpoch();
+                    dd->deleteTime = deleteTime.toMSecsSinceEpoch();
 
-                    _deleteDelays.append(dd);
                     updateBotCommands(delete_delay);
                 }
             }
@@ -3162,12 +3163,12 @@ void Application::loadBotCommands()
     {
         for (const YAML::Node& node : nodes)
         {
-            data::DeleteDelay dd;
-            conf->getValue(node, "chat_id",     dd.chatId);
-            conf->getValue(node, "message_id",  dd.messageId);
-            conf->getValue(node, "delete_time", dd.deleteTime);
-            _deleteDelays.append(dd);
+            data::DeleteDelay* dd = _deleteDelays.add();
+            conf->getValue(node, "chat_id",     dd->chatId);
+            conf->getValue(node, "message_id",  dd->messageId);
+            conf->getValue(node, "delete_time", dd->deleteTime);
         }
+        _deleteDelays.sort();
         return true;
     };
     _deleteDelays.clear();
@@ -3359,12 +3360,12 @@ void Application::saveBotCommands(UpdateBotSection section, qint64 timemark)
 
         YamlConfig::Func saveFunc = [this](YamlConfig* conf, YAML::Node& node, bool)
         {
-            for (const data::DeleteDelay& dd : _deleteDelays)
+            for (data::DeleteDelay* dd : _deleteDelays)
             {
                 YAML::Node n;
-                conf->setValue(n, "chat_id",     dd.chatId);
-                conf->setValue(n, "message_id",  dd.messageId);
-                conf->setValue(n, "delete_time", dd.deleteTime);
+                conf->setValue(n, "chat_id",     dd->chatId);
+                conf->setValue(n, "message_id",  dd->messageId);
+                conf->setValue(n, "delete_time", dd->deleteTime);
                 node.push_back(n);
             }
             return true;

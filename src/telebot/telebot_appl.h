@@ -137,7 +137,8 @@ private:
     {
         timelimit_inactive,
         user_trigger,
-        delete_delay,
+        delete_delay_master,
+        delete_delay_slave,
         user_join_time,
         white_user,
         fuzzy_text,
@@ -199,7 +200,7 @@ private:
     QDateTime _botStartTime;       // Время старта бота
     QDateTime _masterStartTime;    // Время старта master-бота, используется
                                    // в slave-режиме
-    QDateTime  _reloadConfigTime;  // Время последней перезагрузки конфиг-файла
+    QDateTime _reloadConfigTime;   // Время последней перезагрузки конфиг-файла
 
     FunctionInvoker _funcInvoker;
 
@@ -359,7 +360,8 @@ private:
     QList<UserSpanInform> _userSpanInforms;
 
     data::UserTrigger::List _userTriggers;
-    QList<data::DeleteDelay> _deleteDelays;
+    data::DeleteDelay::List _deleteDelaysM; // Список master-бота
+    data::DeleteDelay::List _deleteDelaysS; // Список slave-бота
 
     struct WebhookData
     {
