@@ -157,11 +157,13 @@ struct UserTriggerSync : Data<&command::UserTriggerSync,
     J_SERIALIZE_END
 };
 
-struct DeleteDelay
+struct DeleteDelay : clife_base
 {
     qint64 chatId = {0};
     qint32 messageId = {0};
     qint64 deleteTime = {0}; // Время UTC в миллисекундах
+
+    typedef lst::List<DeleteDelay, CompareChatMsg<DeleteDelay>, clife_alloc_ref<DeleteDelay>> List;
 
     J_SERIALIZE_BEGIN
         J_SERIALIZE_MAP_ITEM( "chat_id"    , chatId     )
@@ -176,11 +178,14 @@ struct DeleteDelaySync : Data<&command::DeleteDelaySync,
                                Message::Type::Event>
 {
     qint64 timemark = {0};
-    QList<DeleteDelay> items;
+    DeleteDelay::List items;
+
+    bool master = {true};
 
     J_SERIALIZE_BEGIN
         J_SERIALIZE_MAP_ITEM( "timemark", timemark )
         J_SERIALIZE_MAP_ITEM( "items"   , items    )
+        J_SERIALIZE_MAP_OPT ( "master"  , master   )
     J_SERIALIZE_END
 };
 
