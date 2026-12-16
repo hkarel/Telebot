@@ -1885,7 +1885,12 @@ void Application::reloadBotMode()
         if (!_slaveSocket->isConnected())
         {
             QString strAddr;
-            config::base().getValue("bot.slave.address", strAddr);
+            if (!_alternativeMasterAddr)
+                config::base().getValue("bot.slave.address", strAddr);
+            else
+                config::base().getValue("bot.slave.address2", strAddr);
+
+            _alternativeMasterAddr = !_alternativeMasterAddr;
 
             int port = DEFAULT_PORT;
             config::base().getValue("bot.slave.port", port);

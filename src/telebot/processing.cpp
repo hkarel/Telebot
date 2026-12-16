@@ -1751,7 +1751,8 @@ void Processing::run()
 
                         // Увеличиваем время жизни текста
                         qint64 newTimeLife = ft->time + 72*60*60 /*72 часа*/;
-                        ft->timeLife = std::max(newTimeLife, ft->timeLife.load());
+                        qint64 curTimeLife = ft->timeLife.load(std::memory_order_relaxed);
+                        ft->timeLife = std::max(newTimeLife, curTimeLife);
 
                         data::UserJoinTime::Ptr ujt =
                             userJoinTimes().find(tuple{ft->chatId, ft->user->id});

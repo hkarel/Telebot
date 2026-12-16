@@ -203,6 +203,9 @@ private:
 
     FunctionInvoker _funcInvoker;
 
+    // Использовать альтернативный адрес для подключения к мастер-боту
+    bool _alternativeMasterAddr = {false};
+
     struct Spammer
     {
         qint64 chatId = {0};

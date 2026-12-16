@@ -191,7 +191,7 @@ void FuzzyTextList::removeByTime()
     const qint64 curTime = std::time(nullptr);
     _list.removeCond([curTime, this](data::FuzzyText* fuzzyText) -> bool
     {
-        qint64 timeLife = fuzzyText->timeLife.load();
+        qint64 timeLife = fuzzyText->timeLife.load(std::memory_order_relaxed);
         if (timeLife < curTime)
         {
             log_debug_m << log_format(
