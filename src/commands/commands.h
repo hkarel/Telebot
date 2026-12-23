@@ -45,6 +45,16 @@ DECLARE_PPROTO_COMMAND(UserTriggerSync)
 DECLARE_PPROTO_COMMAND(DeleteDelaySync)
 
 /**
+  Синхронизация нового элемента для списка отложенного удаления сообщений
+*/
+DECLARE_PPROTO_COMMAND(DeleteDelayAdd)
+
+/**
+  Синхронизация удаленного элемента для списка отложенного удаления сообщений
+*/
+DECLARE_PPROTO_COMMAND(DeleteDelayRemove)
+
+/**
   Синхронизация списка с датой вступления пользователей в группу
 */
 DECLARE_PPROTO_COMMAND(UserJoinTimeSync)
@@ -163,7 +173,9 @@ struct DeleteDelay : clife_base
     qint32 messageId = {0};
     qint64 deleteTime = {0}; // Время UTC в миллисекундах
 
-    typedef lst::List<DeleteDelay, CompareChatMsg<DeleteDelay>, clife_alloc_ref<DeleteDelay>> List;
+    typedef CompareChatMsg<DeleteDelay>  DeleteDelayCompare;
+    typedef clife_alloc_ref<DeleteDelay> DeleteDelayAlloc;
+    typedef lst::List<DeleteDelay, DeleteDelayCompare, DeleteDelayAlloc> List;
 
     J_SERIALIZE_BEGIN
         J_SERIALIZE_MAP_ITEM( "chat_id"    , chatId     )
@@ -172,20 +184,29 @@ struct DeleteDelay : clife_base
     J_SERIALIZE_END
 };
 
+struct DeleteDelayAdd : DeleteDelay, Data<&command::DeleteDelayAdd,
+                                           Message::Type::Command,
+                                           Message::Type::Event>
+{};
+
+struct DeleteDelayRemove : DeleteDelay, Data<&command::DeleteDelayRemove,
+                                              Message::Type::Command,
+                                              Message::Type::Event>
+{};
+
 struct DeleteDelaySync : Data<&command::DeleteDelaySync,
                                Message::Type::Command,
-                               Message::Type::Answer,
                                Message::Type::Event>
 {
-    qint64 timemark = {0};
+    //qint64 timemark = {0};
     DeleteDelay::List items;
 
-    bool master = {true};
+    //bool master = {true};
 
     J_SERIALIZE_BEGIN
-        J_SERIALIZE_MAP_ITEM( "timemark", timemark )
+      //J_SERIALIZE_MAP_ITEM( "timemark", timemark )
         J_SERIALIZE_MAP_ITEM( "items"   , items    )
-        J_SERIALIZE_MAP_OPT ( "master"  , master   )
+      //J_SERIALIZE_MAP_OPT ( "master"  , master   )
     J_SERIALIZE_END
 };
 

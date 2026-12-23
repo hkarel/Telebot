@@ -596,12 +596,12 @@ void Application::timerEvent(QTimerEvent* event)
                 }
         }
 
-        //--- DeleteDelay ---
-        bool deleteDelayActive = false;
+        //--- DeleteDelay Master ---
         qint64 currentTime = QDateTime::currentDateTimeUtc().toMSecsSinceEpoch();
-        for (int i = 0; i < _deleteDelays.count(); ++i)
+        bool deleteDelayChanged = false;
+        for (int i = 0; i < _deleteDelaysMaster.count(); ++i)
         {
-            data::DeleteDelay* dd = _deleteDelays.item(i);
+            data::DeleteDelay* dd = _deleteDelaysMaster.item(i);
             if (currentTime > dd->deleteTime)
             {
                 auto params = tbot::tgfunction("deleteMessage");
@@ -609,12 +609,52 @@ void Application::timerEvent(QTimerEvent* event)
                 params->api["message_id"] = dd->messageId;
                 sendTgCommand(params);
 
-                _deleteDelays.remove(i--);
-                deleteDelayActive = true;
+                if (_masterMode)
+                {
+                    data::DeleteDelayRemove deleteDelayRemove;
+                    deleteDelayRemove.chatId = dd->chatId;
+                    deleteDelayRemove.messageId = dd->messageId;
+
+                    Message::Ptr m = createJsonMessage(deleteDelayRemove, {Message::Type::Event});
+                    tcp::listener().send(m);
+                }
+
+                _deleteDelaysMaster.remove(i--);
+                deleteDelayChanged = true;
             }
         }
-        if (deleteDelayActive)
-            updateBotCommands(delete_delay);
+        if (deleteDelayChanged)
+            saveBotCommands(delete_delay_master, currentTime);
+
+        //--- DeleteDelay Slave ---
+        deleteDelayChanged = false;
+        for (int i = 0; i < _deleteDelaysSlave.count(); ++i)
+        {
+            data::DeleteDelay* dd = _deleteDelaysSlave.item(i);
+            if (currentTime > dd->deleteTime)
+            {
+                auto params = tbot::tgfunction("deleteMessage");
+                params->api["chat_id"] = dd->chatId;
+                params->api["message_id"] = dd->messageId;
+                sendTgCommand(params);
+
+                if (!_masterMode && _slaveSocket && _slaveSocket->isConnected())
+                {
+                    data::DeleteDelayRemove deleteDelayRemove;
+                    deleteDelayRemove.chatId = dd->chatId;
+                    deleteDelayRemove.messageId = dd->messageId;
+
+                    Message::Ptr m = createJsonMessage(deleteDelayRemove);
+                    _slaveSocket->send(m);
+                }
+
+                _deleteDelaysSlave.remove(i--);
+                deleteDelayChanged = true;
+            }
+        }
+        if (deleteDelayChanged)
+            saveBotCommands(delete_delay_slave, currentTime);
+
 
         //--- UserSpanInform ---
         for (int i = 0; i < _userSpanInforms.count(); ++i)
@@ -840,38 +880,45 @@ void Application::socketDisconnected(SocketDescriptor socketDescr)
 
 void Application::command_SlaveAuth(const Message::Ptr& message)
 {
-    if (!_masterMode && (message->type() == Message::Type::Answer))
+    //--- Slave mode ---
+    if (!_masterMode)
     {
-        _masterStartTime = QDateTime();
-        if (message->execStatus() == Message::ExecStatus::Success)
+        if (message->type() == Message::Type::Answer)
         {
-            log_info_m << "Success authorization on master-bot"
-                       << ". Remote host: " << message->sourcePoint();
-
-            quint64 tag0 = message->tag(0);
-            if (tag0 != 0)
-                _masterStartTime = QDateTime::fromSecsSinceEpoch(qint64(tag0), Qt::UTC);
-
-            QTimer::singleShot(5*1000 /*5 сек*/, [this]()
+            _masterStartTime = QDateTime();
+            if (message->execStatus() == Message::ExecStatus::Success)
             {
-                if (Application::isStopped())
-                    return;
+                log_info_m << "Success authorization on master-bot"
+                           << ". Remote host: " << message->sourcePoint();
 
-                // Отправляем запрос на получение конфигурационного файла
-                Message::Ptr m = createJsonMessage(command::ConfSync);
-                if (_slaveSocket)
-                    _slaveSocket->send(m);
-            });
-        }
-        else
-        {
-            QString msg = errorDescription(message);
-            log_error_m << msg;
+                quint64 tag0 = message->tag(0);
+                if (tag0 != 0)
+                    _masterStartTime = QDateTime::fromSecsSinceEpoch(qint64(tag0), Qt::UTC);
+
+                QTimer::singleShot(5*1000 /*5 сек*/, [this]()
+                {
+                    if (Application::isStopped())
+                        return;
+
+                    // Отправляем запрос на получение конфигурационного файла
+                    Message::Ptr m = createJsonMessage(command::ConfSync);
+                    if (_slaveSocket)
+                        _slaveSocket->send(m);
+                });
+            }
+            else
+            {
+                QString msg = errorDescription(message);
+                log_error_m << msg;
+            }
         }
         return;
     }
 
-    // Master mode
+    //--- Master mode ---
+    if (message->type() != Message::Type::Command)
+        return;
+
     Message::Ptr answer = message->cloneForAnswer();
 
     QString password;
@@ -1182,6 +1229,16 @@ void Application::command_DeleteDelaySync(const Message::Ptr& message)
             _slaveSocket->send(answer);
         }
     }
+}
+
+void Application::command_DeleteDelayAdd(const Message::Ptr& message)
+{
+
+}
+
+void Application::command_DeleteDelayRemove(const Message::Ptr& message)
+{
+
 }
 
 void Application::command_UserJoinTimeSync(const Message::Ptr& message)
@@ -3526,16 +3583,16 @@ void Application::updateBotCommands(UpdateBotSection section)
        Message::Ptr m = createJsonMessage(userTriggerSync, {Message::Type::Event});
        tcp::listener().send(m);
     }
-    else if (section == delete_delay)
-    {
-        data::DeleteDelaySync deleteDelaySync;
-        deleteDelaySync.timemark = timemark;
-        deleteDelaySync.items = _deleteDelays;
+    // else if (section == delete_delay)
+    // {
+    //     data::DeleteDelaySync deleteDelaySync;
+    //     deleteDelaySync.timemark = timemark;
+    //     deleteDelaySync.items = _deleteDelays;
 
-        // Отправляем событие с измененными delete_delay
-        Message::Ptr m = createJsonMessage(deleteDelaySync, {Message::Type::Event});
-        tcp::listener().send(m);
-    }
+    //     // Отправляем событие с измененными delete_delay
+    //     Message::Ptr m = createJsonMessage(deleteDelaySync, {Message::Type::Event});
+    //     tcp::listener().send(m);
+    // }
     else if (section == user_join_time)
     {
         data::UserJoinTimeSync userJoinTimeSync;

@@ -125,6 +125,8 @@ private:
     void command_TimelimitSync(const Message::Ptr&);
     void command_UserTriggerSync(const Message::Ptr&);
     void command_DeleteDelaySync(const Message::Ptr&);
+    void command_DeleteDelayAdd(const Message::Ptr&);
+    void command_DeleteDelayRemove(const Message::Ptr&);
     void command_UserJoinTimeSync(const Message::Ptr&);
     void command_WhiteUserSync(const Message::Ptr&);
     void command_SpamUserSync(const Message::Ptr&);
@@ -139,6 +141,7 @@ private:
         user_trigger,
         delete_delay_master,
         delete_delay_slave,
+        //delete_delay_,
         user_join_time,
         white_user,
         fuzzy_text,
@@ -314,16 +317,6 @@ private:
     };
     NewUser::List _newUsers;
 
-//    struct SpamNotifyLimit
-//    {
-//        qint64 chatIds = {0};
-//        qint64 userId = {0};
-//        steady_timer timer;
-
-//        typedef lst::List<SpamNotifyLimit, CompareChatUser<SpamNotifyLimit>> List;
-//    };
-//    SpamNotifyLimit::List _spamNotifyLimits;
-
     // Сопутствующее/соседнее сообщение
     struct AdjacentMessage
     {
@@ -363,8 +356,8 @@ private:
     QList<UserSpanInform> _userSpanInforms;
 
     data::UserTrigger::List _userTriggers;
-    data::DeleteDelay::List _deleteDelaysM; // Список master-бота
-    data::DeleteDelay::List _deleteDelaysS; // Список slave-бота
+    data::DeleteDelay::List _deleteDelaysMaster; // Список master-бота
+    data::DeleteDelay::List _deleteDelaysSlave;  // Список slave-бота
 
     struct WebhookData
     {
