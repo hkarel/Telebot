@@ -175,6 +175,7 @@ struct DeleteDelay : clife_base
 
     typedef CompareChatMsg<DeleteDelay>  DeleteDelayCompare;
     typedef clife_alloc_ref<DeleteDelay> DeleteDelayAlloc;
+
     typedef lst::List<DeleteDelay, DeleteDelayCompare, DeleteDelayAlloc> List;
 
     J_SERIALIZE_BEGIN
@@ -198,15 +199,10 @@ struct DeleteDelaySync : Data<&command::DeleteDelaySync,
                                Message::Type::Command,
                                Message::Type::Event>
 {
-    //qint64 timemark = {0};
     DeleteDelay::List items;
 
-    //bool master = {true};
-
     J_SERIALIZE_BEGIN
-      //J_SERIALIZE_MAP_ITEM( "timemark", timemark )
-        J_SERIALIZE_MAP_ITEM( "items"   , items    )
-      //J_SERIALIZE_MAP_OPT ( "master"  , master   )
+        J_SERIALIZE_MAP_ITEM( "items", items )
     J_SERIALIZE_END
 };
 

@@ -338,7 +338,7 @@ void Application::timerEvent(QTimerEvent* event)
                     _waitAuthSockets[i].second.reset();
                     _waitCloseSockets.append(_waitAuthSockets[i]);
                 }
-                _waitAuthSockets.remove(i--);
+                _waitAuthSockets.removeAt(i--);
             }
 
         for (int i = 0; i < _waitCloseSockets.count(); ++i)
@@ -353,7 +353,7 @@ void Application::timerEvent(QTimerEvent* event)
                                 << ". Remote host: " << socket->peerPoint();
                     socket->disconnect();
                 }
-                _waitCloseSockets.remove(i--);
+                _waitCloseSockets.removeAt(i--);
             }
 
         //--- Anti-Raid ---
@@ -624,7 +624,7 @@ void Application::timerEvent(QTimerEvent* event)
             }
         }
         if (deleteDelayChanged)
-            saveBotCommands(delete_delay_master, currentTime);
+            saveBotCommands(delete_delay_master, 0);
 
         //--- DeleteDelay Slave ---
         deleteDelayChanged = false;
@@ -653,7 +653,7 @@ void Application::timerEvent(QTimerEvent* event)
             }
         }
         if (deleteDelayChanged)
-            saveBotCommands(delete_delay_slave, currentTime);
+            saveBotCommands(delete_delay_slave, 0);
 
 
         //--- UserSpanInform ---
@@ -868,11 +868,11 @@ void Application::socketDisconnected(SocketDescriptor socketDescr)
 {
     for (int i = 0; i < _waitAuthSockets.count(); ++i)
         if (_waitAuthSockets[i].first == socketDescr)
-            _waitAuthSockets.remove(i--);
+            _waitAuthSockets.removeAt(i--);
 
     for (int i = 0; i < _waitCloseSockets.count(); ++i)
         if (_waitCloseSockets[i].first == socketDescr)
-            _waitCloseSockets.remove(i--);
+            _waitCloseSockets.removeAt(i--);
 
     if (!_masterMode)
         _masterStartTime = QDateTime();
@@ -928,7 +928,7 @@ void Application::command_SlaveAuth(const Message::Ptr& message)
     {
         for (int i = 0; i < _waitAuthSockets.count(); ++i)
             if (_waitAuthSockets[i].first == message->socketDescriptor())
-                _waitAuthSockets.remove(i--);
+                _waitAuthSockets.removeAt(i--);
 
         // Отправляем подтверждение об успешной операции: пустое сообщение.
         // В tag(0) отправляется время старта master-бота
@@ -947,7 +947,7 @@ void Application::command_SlaveAuth(const Message::Ptr& message)
         timelimitSync.chats = tbot::timelimitInactiveChats();
 
         Message::Ptr m = createJsonMessage(timelimitSync);
-        m->appendDestinationSocket(answer->socketDescriptor());
+        m->appendDestinationSocket(message->socketDescriptor());
         tcp::listener().send(m);
 
         // Отправлем команду синхронизации user_trigger
@@ -959,19 +959,15 @@ void Application::command_SlaveAuth(const Message::Ptr& message)
         userTriggerSync.triggers.assign(_userTriggers);
 
         m = createJsonMessage(userTriggerSync);
-        m->appendDestinationSocket(answer->socketDescriptor());
+        m->appendDestinationSocket(message->socketDescriptor());
         tcp::listener().send(m);
 
         // Отправлем команду синхронизации delete_delay
-        timemark = 0;
-        config::state().getValue("delete_delay.timemark", timemark);
-
         data::DeleteDelaySync deleteDelaySync;
-        deleteDelaySync.timemark = timemark;
-        deleteDelaySync.items = _deleteDelays;
+        deleteDelaySync.items = _deleteDelaysMaster;
 
         m = createJsonMessage(deleteDelaySync);
-        m->appendDestinationSocket(answer->socketDescriptor());
+        m->appendDestinationSocket(message->socketDescriptor());
         tcp::listener().send(m);
 
         // Отправлем команду синхронизации user_join_time
@@ -983,7 +979,7 @@ void Application::command_SlaveAuth(const Message::Ptr& message)
         userJoinTimeSync.items = tbot::userJoinTimes().list();
 
         m = createJsonMessage(userJoinTimeSync);
-        m->appendDestinationSocket(answer->socketDescriptor());
+        m->appendDestinationSocket(message->socketDescriptor());
         tcp::listener().send(m);
 
         // Отправлем команду синхронизации white_user
@@ -995,7 +991,7 @@ void Application::command_SlaveAuth(const Message::Ptr& message)
         whiteUserSync.items = tbot::whiteUsers().list();
 
         m = createJsonMessage(whiteUserSync);
-        m->appendDestinationSocket(answer->socketDescriptor());
+        m->appendDestinationSocket(message->socketDescriptor());
         tcp::listener().send(m);
 
         // Отправлем команду синхронизации spam_user
@@ -1007,7 +1003,7 @@ void Application::command_SlaveAuth(const Message::Ptr& message)
         spamUserSync.items = tbot::spamUsers().list();
 
         m = createJsonMessage(spamUserSync);
-        m->appendDestinationSocket(answer->socketDescriptor());
+        m->appendDestinationSocket(message->socketDescriptor());
         tcp::listener().send(m);
 
         return;
@@ -1032,7 +1028,7 @@ void Application::command_SlaveAuth(const Message::Ptr& message)
         {
             _waitAuthSockets[i].second.reset();
             _waitCloseSockets.append(_waitAuthSockets[i]);
-            _waitAuthSockets.remove(i--);
+            _waitAuthSockets.removeAt(i--);
         }
 
     log_error_m << "Failed authorization"
@@ -1200,45 +1196,57 @@ void Application::command_DeleteDelaySync(const Message::Ptr& message)
     data::DeleteDelaySync deleteDelaySync;
     readFromMessage(message, deleteDelaySync);
 
-    qint64 timemark = 0;
-    config::state().getValue("delete_delay.timemark", timemark);
-
-    // Для master и slave режимов перезаписываем устаревшие данные
-    if (deleteDelaySync.timemark > timemark)
+    if (_masterMode)
     {
-        _deleteDelays = deleteDelaySync.items;
-        saveBotCommands(delete_delay, deleteDelaySync.timemark);
-
-        log_verbose_m << "Updated 'delete_delay' settings for groups";
+        _deleteDelaysSlave = std::move(deleteDelaySync.items);
+        _deleteDelaysSlave.sort();
     }
-    else
+    else if (_slaveSocket) // Slave mode
     {
-        // Если у slave-бота значение timemark больше чем у master-a,
-        // то выполняем обратную синхронизацию
-        if (_slaveSocket && (message->type() != Message::Type::Answer))
-        {
-            log_verbose_m << "Send 'delete_delay' settings to master-bot";
+        _deleteDelaysMaster = std::move(deleteDelaySync.items);
+        _deleteDelaysMaster.sort();
 
-            Message::Ptr answer = message->cloneForAnswer();
-
-            data::DeleteDelaySync deleteDelaySync;
-            deleteDelaySync.timemark = timemark;
-            deleteDelaySync.items = _deleteDelays;
-
-            writeToJsonMessage(deleteDelaySync, answer);
-            _slaveSocket->send(answer);
-        }
+        deleteDelaySync.items = _deleteDelaysSlave;
+        Message::Ptr m = createJsonMessage(deleteDelaySync);
+        _slaveSocket->send(m);
     }
 }
 
 void Application::command_DeleteDelayAdd(const Message::Ptr& message)
 {
+    data::DeleteDelayAdd deleteDelayAdd;
+    readFromMessage(message, deleteDelayAdd);
 
+    if (_masterMode)
+    {
+        lst::FindResult fr = _deleteDelaysSlave.findRef(deleteDelayAdd);
+        if (fr.failed())
+            _deleteDelaysSlave.addCopyInSort(deleteDelayAdd, fr);
+
+    }
+    else if (_slaveSocket) // Slave mode
+    {
+        lst::FindResult fr = _deleteDelaysMaster.findRef(deleteDelayAdd);
+        if (fr.failed())
+            _deleteDelaysMaster.addCopyInSort(deleteDelayAdd, fr);
+    }
 }
 
 void Application::command_DeleteDelayRemove(const Message::Ptr& message)
 {
+    data::DeleteDelayRemove deleteDelayRemove;
+    readFromMessage(message, deleteDelayRemove);
 
+    if (_masterMode)
+    {
+        if (lst::FindResult fr = _deleteDelaysSlave.findRef(deleteDelayRemove))
+            _deleteDelaysSlave.remove(fr.index());
+    }
+    else if (_slaveSocket) // Slave mode
+    {
+        if (lst::FindResult fr = _deleteDelaysMaster.findRef(deleteDelayRemove))
+            _deleteDelaysMaster.remove(fr.index());
+    }
 }
 
 void Application::command_UserJoinTimeSync(const Message::Ptr& message)
@@ -2589,17 +2597,50 @@ void Application::httpResultHandler(const ReplyData& rd)
                 }
                 else
                 {
-                    data::DeleteDelay* dd = _deleteDelays.add();
-                    dd->chatId = chatId;
-                    dd->messageId = messageId;
-
-                    _deleteDelays.sort();
-
                     QDateTime deleteTime = QDateTime::currentDateTimeUtc();
                     deleteTime = deleteTime.addSecs(rd.params->messageDel);
-                    dd->deleteTime = deleteTime.toMSecsSinceEpoch();
 
-                    updateBotCommands(delete_delay);
+                    if (_masterMode)
+                    {
+                        data::DeleteDelay* dd = _deleteDelaysMaster.add();
+                        dd->chatId = chatId;
+                        dd->messageId = messageId;
+                        dd->deleteTime = deleteTime.toMSecsSinceEpoch();
+
+                        _deleteDelaysMaster.sort();
+
+                        data::DeleteDelayAdd deleteDelayAdd;
+                        deleteDelayAdd.chatId = dd->chatId;
+                        deleteDelayAdd.messageId = dd->messageId;
+                        deleteDelayAdd.deleteTime = dd->deleteTime;
+
+                        Message::Ptr m = createJsonMessage(deleteDelayAdd, {Message::Type::Event});
+                        tcp::listener().send(m);
+
+                        saveBotCommands(delete_delay_master, 0);
+                    }
+                    else // Slave mode
+                    {
+                        data::DeleteDelay* dd = _deleteDelaysSlave.add();
+                        dd->chatId = chatId;
+                        dd->messageId = messageId;
+                        dd->deleteTime = deleteTime.toMSecsSinceEpoch();
+
+                        _deleteDelaysSlave.sort();
+
+                        if (_slaveSocket && _slaveSocket->isConnected())
+                        {
+                            data::DeleteDelayAdd deleteDelayAdd;
+                            deleteDelayAdd.chatId = dd->chatId;
+                            deleteDelayAdd.messageId = dd->messageId;
+                            deleteDelayAdd.deleteTime = dd->deleteTime;
+
+                            Message::Ptr m = createJsonMessage(deleteDelayAdd);
+                            _slaveSocket->send(m);
+
+                        }
+                        saveBotCommands(delete_delay_slave, 0);
+                    }
                 }
             }
         }
@@ -3220,21 +3261,37 @@ void Application::loadBotCommands()
     _userTriggers.clear();
     config::state().getValue("user_trigger.chats", loadFunc, false);
 
-    // delete_delay
-    YamlConfig::Func loadFunc2 = [this](YamlConfig* conf, YAML::Node& nodes, bool)
+    // delete_delay_master
+    YamlConfig::Func loadFunc2m = [this](YamlConfig* conf, YAML::Node& nodes, bool)
     {
         for (const YAML::Node& node : nodes)
         {
-            data::DeleteDelay* dd = _deleteDelays.add();
+            data::DeleteDelay* dd = _deleteDelaysMaster.add();
             conf->getValue(node, "chat_id",     dd->chatId);
             conf->getValue(node, "message_id",  dd->messageId);
             conf->getValue(node, "delete_time", dd->deleteTime);
         }
-        _deleteDelays.sort();
+        _deleteDelaysMaster.sort();
         return true;
     };
-    _deleteDelays.clear();
-    config::state().getValue("delete_delay.items", loadFunc2, false);
+    _deleteDelaysMaster.clear();
+    config::state().getValue("delete_delay_master.items", loadFunc2m, false);
+
+    // delete_delay_slave
+    YamlConfig::Func loadFunc2s = [this](YamlConfig* conf, YAML::Node& nodes, bool)
+    {
+        for (const YAML::Node& node : nodes)
+        {
+            data::DeleteDelay* dd = _deleteDelaysSlave.add();
+            conf->getValue(node, "chat_id",     dd->chatId);
+            conf->getValue(node, "message_id",  dd->messageId);
+            conf->getValue(node, "delete_time", dd->deleteTime);
+        }
+        _deleteDelaysSlave.sort();
+        return true;
+    };
+    _deleteDelaysSlave.clear();
+    config::state().getValue("delete_delay_slave.items", loadFunc2s, false);
 
     // user_join_time
     auto loadFunc3 = []()
@@ -3416,13 +3473,11 @@ void Application::saveBotCommands(UpdateBotSection section, qint64 timemark)
         config::state().remove("user_trigger.chats");
         config::state().setValue("user_trigger.chats", saveFunc);
     }
-    else if (section == delete_delay)
+    else if (section == delete_delay_master)
     {
-        config::state().setValue("delete_delay.timemark", timemark);
-
         YamlConfig::Func saveFunc = [this](YamlConfig* conf, YAML::Node& node, bool)
         {
-            for (data::DeleteDelay* dd : _deleteDelays)
+            for (data::DeleteDelay* dd : _deleteDelaysMaster)
             {
                 YAML::Node n;
                 conf->setValue(n, "chat_id",     dd->chatId);
@@ -3432,8 +3487,25 @@ void Application::saveBotCommands(UpdateBotSection section, qint64 timemark)
             }
             return true;
         };
-        config::state().remove("delete_delay.items");
-        config::state().setValue("delete_delay.items", saveFunc);
+        config::state().remove("delete_delay_master.items");
+        config::state().setValue("delete_delay_master.items", saveFunc);
+    }
+    else if (section == delete_delay_slave)
+    {
+        YamlConfig::Func saveFunc = [this](YamlConfig* conf, YAML::Node& node, bool)
+        {
+            for (data::DeleteDelay* dd : _deleteDelaysSlave)
+            {
+                YAML::Node n;
+                conf->setValue(n, "chat_id",     dd->chatId);
+                conf->setValue(n, "message_id",  dd->messageId);
+                conf->setValue(n, "delete_time", dd->deleteTime);
+                node.push_back(n);
+            }
+            return true;
+        };
+        config::state().remove("delete_delay_slave.items");
+        config::state().setValue("delete_delay_slave.items", saveFunc);
     }
     else if (section == user_join_time)
     {

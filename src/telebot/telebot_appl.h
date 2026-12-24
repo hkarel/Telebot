@@ -194,7 +194,7 @@ private:
 
     tbot::Processing::List _procList;
 
-    typedef QVector<QPair<SocketDescriptor, steady_timer>> SocketPair;
+    typedef QList<QPair<SocketDescriptor, steady_timer>> SocketPair;
     SocketPair _waitAuthSockets;   // Список сокетов ожидающих авторизацию
     SocketPair _waitCloseSockets;  // Список сокетов ожидающих закрытие
 
